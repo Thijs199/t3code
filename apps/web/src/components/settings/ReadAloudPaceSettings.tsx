@@ -1,5 +1,4 @@
 import { useState, useSyncExternalStore } from "react";
-import { T, useGT } from "gt-react";
 
 import {
   clampWordsPerMinute,
@@ -17,13 +16,30 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
 
+/* oxlint-disable t3code/no-untranslated-copy -- This fork's own copy stays English on purpose: adding it to upstream's generated catalogs would conflict with nearly every nightly merge, and the measuring passage must be the text whose words are counted. */
+const COPY = {
+  autoTitle: "Read unread answers on open",
+  autoDescription:
+    "Opening a thread reads the answers that finished since you last looked, oldest first. An answer you stop or leave stays unread until it is read to the end. With a hosted voice, each answer is a paid request.",
+  autoLabel: "Read unread answers when a thread opens",
+  paceTitle: "Reading pace",
+  paceUnset:
+    "Measure how fast you read so speech keeps up with your eyes. Each voice's own speed is learned from the replies it reads. Until then, voices play at their own speed.",
+  paceSet: (wordsPerMinute: number, multiplier: number) =>
+    `${wordsPerMinute} words per minute: voices play ${multiplier.toFixed(2)}× as fast as their own speed, times the speed above.`,
+  paceLabel: "Reading speed in words per minute",
+  pacePlaceholder: "wpm",
+  measure: "Measure",
+  cancel: "Cancel",
+  done: "I have read it",
+};
+
 // Plain prose without names or numbers, so it reads at an everyday pace.
 const MEASURE_PASSAGE = `When you open a conversation that finished while you were away, the answers you have not seen yet are read to you, one after another, starting with the oldest. The word being spoken is highlighted, and the view follows it down the page, so your eyes and ears stay on the same place. This only works well when the voice moves at the speed you read. If it is slower, you drift ahead and stop listening. If it is faster, you lose your place and start to skim. To find your own pace, read this paragraph silently, the way you would read a reply that matters to you. Do not rush and do not slow down on purpose. When you reach the end, press the button below. The time you took sets how fast the voice plays from now on, and you can always measure again or type a different number.`;
 const MEASURE_WORDS = countWords(MEASURE_PASSAGE);
 
 /** Fork-only rows: reading unread answers on open, and playing speech at the reader's pace. */
 export function ReadAloudPaceSettings() {
-  const gt = useGT();
   const pace = useSyncExternalStore(subscribeReadAloudPace, getReadAloudPace);
   const [measuringSince, setMeasuringSince] = useState<number | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -49,30 +65,28 @@ export function ReadAloudPaceSettings() {
   return (
     <>
       <SettingsRow
-        title={gt`Read unread answers on open`}
-        description={gt`Opening a thread reads the answers that finished since you last looked, oldest first. An answer you stop or leave stays unread until it is read to the end. With a hosted voice, each answer is a paid request.`}
+        title={COPY.autoTitle}
+        description={COPY.autoDescription}
         control={
           <Switch
-            aria-label={gt`Read unread answers when a thread opens`}
+            aria-label={COPY.autoLabel}
             checked={pace.autoReadUnread}
             onCheckedChange={(autoReadUnread) => setReadAloudPace({ autoReadUnread })}
           />
         }
       />
       <SettingsRow
-        title={gt`Reading pace`}
+        title={COPY.paceTitle}
         description={
-          wordsPerMinute === null
-            ? gt`Measure how fast you read so speech keeps up with your eyes. Each voice's own speed is learned from the replies it reads. Until then, voices play at their own speed.`
-            : gt`${{ wordsPerMinute }} words per minute: voices play ${{ multiplier: multiplier.toFixed(2) }}× as fast as their own speed, times the speed above.`
+          wordsPerMinute === null ? COPY.paceUnset : COPY.paceSet(wordsPerMinute, multiplier)
         }
         control={
           <div className="flex items-center gap-2">
             <Input
-              aria-label={gt`Reading speed in words per minute`}
+              aria-label={COPY.paceLabel}
               className="w-20"
               inputMode="numeric"
-              placeholder={gt({ context: "abbreviation of words per minute" })`wpm`}
+              placeholder={COPY.pacePlaceholder}
               value={draft ?? (wordsPerMinute === null ? "" : String(wordsPerMinute))}
               onChange={(event) => setDraft(event.currentTarget.value)}
               onBlur={commitDraft}
@@ -85,9 +99,7 @@ export function ReadAloudPaceSettings() {
               variant="outline"
               onClick={() => setMeasuringSince(measuringSince === null ? Date.now() : null)}
             >
-              {measuringSince === null
-                ? gt({ context: "verb, start a reading-speed test" })`Measure`
-                : gt`Cancel`}
+              {measuringSince === null ? COPY.measure : COPY.cancel}
             </Button>
           </div>
         }
@@ -97,7 +109,7 @@ export function ReadAloudPaceSettings() {
             <p className="text-sm leading-relaxed text-foreground">{MEASURE_PASSAGE}</p>
             <div>
               <Button size="sm" onClick={finishMeasure}>
-                <T>I have read it</T>
+                {COPY.done}
               </Button>
             </div>
           </div>
