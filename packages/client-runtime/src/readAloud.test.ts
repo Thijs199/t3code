@@ -52,6 +52,19 @@ it("stops obsolete requests before they can play and owns only the newest messag
   expect(stop).toHaveBeenCalledTimes(2);
 });
 
+it("ends a reply with nothing to say, such as one made only of skipped code", async () => {
+  const prepare = vi.fn();
+  const controller = createReadAloudController(prepare);
+  const reading = controller.start("1", "```ts\nconst a = 1;\n```", {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+    skipCodeBlocks: true,
+  });
+  // A queue of replies reads on past it instead of stopping.
+  expect(await reading).toBe(true);
+  expect(prepare).not.toHaveBeenCalled();
+});
+
 it("reports no end for a reading the user stopped", async () => {
   const finished = deferred<void>();
   const playing = deferred<void>();

@@ -25,14 +25,16 @@ export interface UnreadAnswer {
  * Answers of turns that ended after `lastVisitedAt`, oldest first: each turn's last assistant
  * message, as the timeline keeps open when it folds a turn. A turn ends with its last item, as
  * Mark unread judges it. Running turns and never-visited threads have no unread answers.
+ * `pending` keeps answers an earlier reading did not finish, though the visit moved past them.
  */
 export function unreadAnswers(
   items: ReadonlyArray<AnswerTurnItem>,
   lastVisitedAt: string | null | undefined,
   activeRunId: string | null | undefined,
+  pending: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<UnreadAnswer> {
   const visitedAtMs = lastVisitedAt ? Date.parse(lastVisitedAt) : Number.NaN;
-  if (Number.isNaN(visitedAtMs)) return [];
+  if (Number.isNaN(visitedAtMs) && pending.size === 0) return [];
   const answerByTurn = new Map<string, AnswerTurnItem>();
   const endedAtByTurn = new Map<string, number>();
   let unkeyedTurn = 0;
@@ -53,7 +55,8 @@ export function unreadAnswers(
     const text = typeof item.text === "string" ? item.text : "";
     if (item.streaming === true || typeof item.messageId !== "string" || !text.trim()) continue;
     if (activeRunId && item.runId === activeRunId) continue;
-    if (!((endedAtByTurn.get(turn) ?? Number.NEGATIVE_INFINITY) > visitedAtMs)) continue;
+    const endedUnseen = (endedAtByTurn.get(turn) ?? Number.NEGATIVE_INFINITY) > visitedAtMs;
+    if (!endedUnseen && !pending.has(item.messageId)) continue;
     answers.push({ position, messageId: item.messageId, text });
   }
   return answers.toSorted((a, b) => a.position - b.position);

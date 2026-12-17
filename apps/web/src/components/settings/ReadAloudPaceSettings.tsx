@@ -6,10 +6,12 @@ import {
   countWords,
   getReadAloudPace,
   paceMultiplier,
+  voiceKey,
   setReadAloudPace,
   subscribeReadAloudPace,
   wordsPerMinuteFromRead,
 } from "../../speech/readingPace";
+import { useClientSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
@@ -26,7 +28,8 @@ export function ReadAloudPaceSettings() {
   const [measuringSince, setMeasuringSince] = useState<number | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const wordsPerMinute = pace.readingWordsPerMinute;
-  const multiplier = paceMultiplier(wordsPerMinute);
+  const voice = useClientSettings((settings) => voiceKey(settings.readAloud));
+  const multiplier = paceMultiplier(wordsPerMinute, pace.voiceWordsPerMinute[voice] ?? null);
   const finishMeasure = () => {
     if (measuringSince === null) return;
     const measured = wordsPerMinuteFromRead(MEASURE_WORDS, Date.now() - measuringSince);
@@ -47,7 +50,7 @@ export function ReadAloudPaceSettings() {
     <>
       <SettingsRow
         title={gt`Read unread answers on open`}
-        description={gt`Opening a thread reads the answers that finished since you last looked, oldest first. Stop or play another reply to end it.`}
+        description={gt`Opening a thread reads the answers that finished since you last looked, oldest first. An answer you stop or leave stays unread until it is read to the end. With a hosted voice, each answer is a paid request.`}
         control={
           <Switch
             aria-label={gt`Read unread answers when a thread opens`}
@@ -60,7 +63,7 @@ export function ReadAloudPaceSettings() {
         title={gt`Reading pace`}
         description={
           wordsPerMinute === null
-            ? gt`Measure how fast you read so speech keeps up with your eyes. Until then, voices play at their own speed.`
+            ? gt`Measure how fast you read so speech keeps up with your eyes. Each voice's own speed is learned from the replies it reads. Until then, voices play at their own speed.`
             : gt`${{ wordsPerMinute }} words per minute: voices play ${{ multiplier: multiplier.toFixed(2) }}× as fast as their own speed, times the speed above.`
         }
         control={

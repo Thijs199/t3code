@@ -6,6 +6,7 @@ import { useClientSettings, getClientSettings } from "../../hooks/useSettings";
 import { getDocumentActivity } from "../../lib/documentActivity";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { pendingAnswerIds, savePendingAnswers } from "../../speech/pendingAnswers";
 import { getReadAloudPace, subscribeReadAloudPace } from "../../speech/readingPace";
 import { readAnswersAloud } from "../../speech/unreadAnswerQueue";
 import { unreadAnswers } from "../../speech/unreadAnswers";
@@ -37,16 +38,25 @@ function readUnreadOnOpen(threadRef: ScopedThreadRef, view: Window): () => void 
   // Opening the thread moves its visit watermark; what was unread is what finished after the
   // watermark it had before, so it is kept from the first shell this sees.
   let visitedBefore: { readonly at: string | null | undefined } | null = null;
+  // Answers an earlier opening left unfinished stay unread until they are read to the end.
+  const leftOver = pendingAnswerIds(readingKey);
+  const read = new Set<string>();
   let cancelQueue: (() => void) | null = null;
   let unsubscribes: Array<() => void> = [];
   const pending = () => {
     const shell = appAtomRegistry.get(shellAtom);
     if (!shell || !visitedBefore) return [];
-    return unreadAnswers(
+    const answers = unreadAnswers(
       appAtomRegistry.get(itemsAtom),
       visitedBefore.at,
       shell.runtime?.activeRunId ?? null,
+      leftOver,
+    ).filter((answer) => !read.has(answer.messageId));
+    savePendingAnswers(
+      readingKey,
+      answers.map((answer) => answer.messageId),
     );
+    return answers;
   };
   const settle = () => {
     for (const unsubscribe of unsubscribes) unsubscribe();
@@ -65,6 +75,10 @@ function readUnreadOnOpen(threadRef: ScopedThreadRef, view: Window): () => void 
       readingId: (messageId) => `${readingKey}:${messageId}`,
       next: (after) => pending().find((answer) => answer.position > after),
       settings: () => getClientSettings().readAloud,
+      onRead: (answer) => {
+        read.add(answer.messageId);
+        pending();
+      },
     });
   };
   unsubscribes = [

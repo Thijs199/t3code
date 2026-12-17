@@ -13,6 +13,8 @@ export function readAnswersAloud(options: {
   readonly readingId: (messageId: string) => string;
   readonly next: (afterPosition: number) => UnreadAnswer | undefined;
   readonly settings: () => ReadAloudSettings;
+  /** Called once an answer was read to its end. */
+  readonly onRead: (answer: UnreadAnswer) => void;
 }): () => void {
   let cancelled = false;
   const run = async () => {
@@ -24,7 +26,9 @@ export function readAnswersAloud(options: {
       const unreveal = revealOnFirstWord(id);
       const finished = await readAloudController.start(id, answer.text, options.settings());
       unreveal();
-      if (cancelled || !finished) return;
+      if (!finished) return;
+      options.onRead(answer);
+      if (cancelled) return;
       after = answer.position;
     }
   };

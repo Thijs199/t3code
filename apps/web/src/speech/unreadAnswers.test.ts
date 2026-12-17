@@ -100,3 +100,18 @@ it("counts an answer unread when its turn ended after the visit, as Mark unread 
   // Watching the turn finish leaves the visit at its last item: nothing is unread.
   expect(unreadAnswers(items, "2026-12-17T10:00:00.743Z", null)).toEqual([]);
 });
+
+it("keeps answers left unread by an interrupted reading, though the visit moved past them", () => {
+  const items = [
+    user(0, "r1"),
+    assistant(1, "r1", AFTER),
+    user(2, "r2"),
+    assistant(3, "r2", LATER),
+  ];
+  // The thread was opened since, so its watermark is past both answers.
+  const visited = "2026-12-17T13:00:00.000Z";
+  expect(unreadAnswers(items, visited, null)).toEqual([]);
+  expect(
+    unreadAnswers(items, visited, null, new Set(["m3"])).map((answer) => answer.messageId),
+  ).toEqual(["m3"]);
+});

@@ -516,7 +516,8 @@ export function createReadAloudController(
       speech.text.slice(leadIn),
       settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT,
     ).map((chunk) => ({ ...chunk, start: leadIn + chunk.start }));
-    if (!chunks.length) return;
+    // Nothing to say, such as a reply of skipped code, is read to its end at once.
+    if (!chunks.length) return true;
     paused = startPaused;
     const owner = new AbortController();
     active = owner;

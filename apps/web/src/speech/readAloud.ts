@@ -9,7 +9,15 @@ import {
 import { spokenWordAt } from "@t3tools/shared/read-aloud";
 import { readPreparedConnection } from "../state/session";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
-import { readAloudPaceMultiplier, subscribeReadAloudPace } from "./readingPace";
+import {
+  countWords,
+  pacedRate,
+  readAloudPaceMultiplier,
+  recordVoiceSpeed,
+  subscribeReadAloudPace,
+  voiceKey,
+  voiceWordsPerMinuteFromPlayback,
+} from "./readingPace";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
 function systemPlayback(
@@ -17,12 +25,13 @@ function systemPlayback(
   voice: string,
   speed: number,
   language: string,
+  paceVoice: string,
 ): SpeechPlayback {
   if (!("speechSynthesis" in window))
     throw new Error("System voices are not available in this browser.");
   const utterance = new SpeechSynthesisUtterance(text);
   // A platform voice takes its rate per utterance, so a new pace applies from the next reply.
-  utterance.rate = speed * readAloudPaceMultiplier();
+  utterance.rate = pacedRate(speed, readAloudPaceMultiplier(paceVoice));
   if (language !== "auto") utterance.lang = language;
   utterance.voice = speechSynthesis.getVoices().find((entry) => entry.voiceURI === voice) ?? null;
   let done: () => void = () => {};
@@ -31,7 +40,23 @@ function systemPlayback(
     done = resolve;
     reject = fail;
   });
-  utterance.onend = done;
+  // Time spent speaking, without pauses, measures the voice once it reads to the end.
+  let spokenMs = 0;
+  let speakingSince: number | null = null;
+  const stopClock = () => {
+    if (speakingSince !== null) spokenMs += performance.now() - speakingSince;
+    speakingSince = null;
+  };
+  utterance.onend = () => {
+    stopClock();
+    const measured = voiceWordsPerMinuteFromPlayback(
+      countWords(text),
+      (spokenMs / 1000) * utterance.rate,
+      1,
+    );
+    if (measured !== null) recordVoiceSpeed(paceVoice, measured);
+    done();
+  };
   utterance.onerror = () => reject(new Error("The system voice could not read this response."));
   const listeners = new Set<(word: SpokenWord | null) => void>();
   // Some voices, such as Chrome's network voices, send no boundaries; those read unhighlighted.
@@ -43,6 +68,7 @@ function systemPlayback(
   let started = false;
   return {
     play: async () => {
+      speakingSince = performance.now();
       if (started) speechSynthesis.resume();
       else {
         started = true;
@@ -50,8 +76,12 @@ function systemPlayback(
         speechSynthesis.speak(utterance);
       }
     },
-    pause: () => speechSynthesis.pause(),
+    pause: () => {
+      stopClock();
+      speechSynthesis.pause();
+    },
     stop: () => {
+      utterance.onend = null;
       utterance.onerror = null;
       speechSynthesis.cancel();
       done();
@@ -85,16 +115,25 @@ export const warmReadAloud = environmentReadAloud.warm;
 export const readAloudController = createReadAloudController(
   async (text, settings, signal, from) => {
     if (settings.provider === "system")
-      return systemPlayback(text, settings.voice, settings.speed, settings.language);
+      return systemPlayback(
+        text,
+        settings.voice,
+        settings.speed,
+        settings.language,
+        voiceKey(settings),
+      );
     const speech = await environmentReadAloud.start(text, settings, signal, from);
     const audio = new Audio();
     // CORS mode, like the environment's API requests, so the waveform can read what plays.
     audio.crossOrigin = "anonymous";
     audio.src = speech.url;
+    const paceVoice = voiceKey(settings);
     let speed = settings.speed;
     const applyRate = () => {
-      audio.defaultPlaybackRate = audio.playbackRate =
-        speech.rate(speed) * readAloudPaceMultiplier();
+      audio.defaultPlaybackRate = audio.playbackRate = pacedRate(
+        speech.rate(speed),
+        readAloudPaceMultiplier(paceVoice),
+      );
       timed?.refresh();
     };
     // Where in the speech the element's audio starts, once a seek opened it again.
@@ -102,7 +141,18 @@ export const readAloudController = createReadAloudController(
     let done: () => void = () => {};
     const finished = new Promise<void>((resolve, reject) => {
       done = resolve;
-      audio.onended = () => resolve();
+      audio.onended = () => {
+        // Speech read whole from its start measures the voice: its words over its audio length.
+        if (opensAt === 0 && !from) {
+          const measured = voiceWordsPerMinuteFromPlayback(
+            countWords(text),
+            audio.currentTime,
+            settings.speed / speech.rate(settings.speed),
+          );
+          if (measured !== null) recordVoiceSpeed(paceVoice, measured);
+        }
+        resolve();
+      };
       audio.onerror = () => reject(new Error("Could not play the generated speech."));
     });
     let timed: ReturnType<typeof speech.timedWords> | null = null;
