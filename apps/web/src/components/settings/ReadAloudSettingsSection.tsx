@@ -61,6 +61,7 @@ import {
   SelectGroupLabel,
 } from "../ui/select";
 import { SettingsRow, SettingsSearchTarget, SettingsSection } from "./settingsLayout";
+import { ReadAloudPaceSettings } from "./ReadAloudPaceSettings";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useCloudRead } from "./CloudVoiceConfiguration";
 import { CatalogCombobox } from "./CatalogCombobox";
@@ -944,6 +945,7 @@ export function ReadAloudSettingsSection() {
               onChanged={refreshCatalog}
             />
           )}
+          <ReadAloudPaceSettings />
           <SettingsRow
             title={gt`Skip code blocks`}
             description={gt`Read the prose and inline identifiers without narrating fenced code blocks.`}

@@ -42,13 +42,32 @@ it("stops obsolete requests before they can play and owns only the newest messag
   const second = controller.start("2", "second", settings);
   await started.promise;
   old.resolve({ play: obsoletePlay, pause: () => {}, stop, finished: Promise.resolve() });
-  await first;
+  // Superseded by the second reply, so it does not report an end.
+  expect(await first).toBeUndefined();
   expect(obsoletePlay).not.toHaveBeenCalled();
   expect(controller.getSnapshot().id).toBe("2");
   finished.resolve();
-  await second;
+  expect(await second).toBe(true);
   expect(controller.getSnapshot().status).toBe("idle");
   expect(stop).toHaveBeenCalledTimes(2);
+});
+
+it("reports no end for a reading the user stopped", async () => {
+  const finished = deferred<void>();
+  const playing = deferred<void>();
+  const controller = createReadAloudController(async () => ({
+    play: async () => playing.resolve(),
+    pause: () => {},
+    stop: () => finished.resolve(),
+    finished: finished.promise,
+  }));
+  const reading = controller.start("1", "reply", {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+  });
+  await playing.promise;
+  controller.stop();
+  expect(await reading).toBeUndefined();
 });
 
 it("keeps the newest reply playing when an older reply's math finishes loading", async () => {
@@ -535,7 +554,7 @@ it("reads a speed change made while speech is prepared from where that speech st
     });
   };
   const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "local" as const };
-  const runs: Array<Promise<void> | null> = [];
+  const runs: Array<Promise<unknown> | null> = [];
   const first = "The first reply reads on for a good while before it stops.";
   runs.push(controller.start("1", first, settings));
   play(0);

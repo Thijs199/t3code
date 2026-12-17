@@ -570,7 +570,11 @@ export function createReadAloudController(
         dispose(next);
         playback = null;
       }
-      if (active === owner) release();
+      if (active === owner) {
+        release();
+        // Only a reading that reached its end resolves true; a stop or another start does not.
+        return true;
+      }
     } catch (error) {
       if (active !== owner) return;
       const message =

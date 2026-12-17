@@ -1,0 +1,9 @@
+[Unit]
+Description=Match the T3 Code fork's frontend to the installed desktop app
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/t3code-fork/update-frontend.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=45min

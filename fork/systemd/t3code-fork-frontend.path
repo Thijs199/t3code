@@ -1,0 +1,8 @@
+[Unit]
+Description=Rebuild the T3 Code fork's frontend when the desktop app starts a new backend
+
+[Path]
+PathChanged=%h/.t3/userdata/server-runtime.json
+
+[Install]
+WantedBy=default.target

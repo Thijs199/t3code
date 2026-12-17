@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the T3 Code fork's frontend against the installed app every half hour
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+
+[Install]
+WantedBy=timers.target

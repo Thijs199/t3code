@@ -9,6 +9,7 @@ import {
 import { spokenWordAt } from "@t3tools/shared/read-aloud";
 import { readPreparedConnection } from "../state/session";
 import { canCapturePlayback, playbackLevels } from "./playbackLevels";
+import { readAloudPaceMultiplier, subscribeReadAloudPace } from "./readingPace";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
 function systemPlayback(
@@ -20,7 +21,8 @@ function systemPlayback(
   if (!("speechSynthesis" in window))
     throw new Error("System voices are not available in this browser.");
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.rate = speed;
+  // A platform voice takes its rate per utterance, so a new pace applies from the next reply.
+  utterance.rate = speed * readAloudPaceMultiplier();
   if (language !== "auto") utterance.lang = language;
   utterance.voice = speechSynthesis.getVoices().find((entry) => entry.voiceURI === voice) ?? null;
   let done: () => void = () => {};
@@ -64,6 +66,12 @@ function systemPlayback(
   };
 }
 
+// Audio being read follows a new reading pace at once.
+const pacedPlayers = new Set<() => void>();
+subscribeReadAloudPace(() => {
+  for (const apply of pacedPlayers) apply();
+});
+
 // Each one moves the media clock or starts or stops it.
 const CLOCK_EVENTS = ["play", "playing", "pause", "seeked", "ratechange", "waiting"] as const;
 
@@ -83,7 +91,12 @@ export const readAloudController = createReadAloudController(
     // CORS mode, like the environment's API requests, so the waveform can read what plays.
     audio.crossOrigin = "anonymous";
     audio.src = speech.url;
-    audio.defaultPlaybackRate = audio.playbackRate = speech.rate(settings.speed);
+    let speed = settings.speed;
+    const applyRate = () => {
+      audio.defaultPlaybackRate = audio.playbackRate =
+        speech.rate(speed) * readAloudPaceMultiplier();
+      timed?.refresh();
+    };
     // Where in the speech the element's audio starts, once a seek opened it again.
     let opensAt = 0;
     let done: () => void = () => {};
@@ -109,10 +122,13 @@ export const readAloudController = createReadAloudController(
       for (const type of CLOCK_EVENTS) audio.addEventListener(type, created.refresh);
       return (timed = created);
     };
+    applyRate();
+    pacedPlayers.add(applyRate);
     return {
       play: () => audio.play(),
       pause: () => audio.pause(),
       stop: () => {
+        pacedPlayers.delete(applyRate);
         if (timed) for (const type of CLOCK_EVENTS) audio.removeEventListener(type, timed.refresh);
         timed?.stop();
         audio.pause();
@@ -137,9 +153,9 @@ export const readAloudController = createReadAloudController(
         timed?.refresh();
         return true;
       },
-      setSpeed: (speed) => {
-        audio.defaultPlaybackRate = audio.playbackRate = speech.rate(speed);
-        timed?.refresh();
+      setSpeed: (next) => {
+        speed = next;
+        applyRate();
       },
       levels: (listener) =>
         measured ? timedWords().followLevels(listener) : playbackLevels(audio, listener),
